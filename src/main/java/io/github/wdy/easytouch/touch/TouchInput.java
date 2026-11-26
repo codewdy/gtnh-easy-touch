@@ -48,6 +48,7 @@ public final class TouchInput {
     private boolean openRequested;
     private final GuiTouchMouse guiMousePort;
     private final TouchMouse guiMouse;
+    private final BetterQuestingTouch questTouch = new BetterQuestingTouch();
     private final io.github.wdy.easytouch.map.JourneyMapTouch mapTouch = new io.github.wdy.easytouch.map.JourneyMapTouch();
 
     private TouchInput(TouchConfig config) {
@@ -175,7 +176,7 @@ public final class TouchInput {
         dispatchPending();
         if (!active) return;
         if (Display.isActive()) mapTouch.tick(nanoTime());
-        else mapTouch.reset();
+        else { mapTouch.reset(); questTouch.reset(); }
         guiMouse.tick(nanoTime());
         io.github.wdy.easytouch.layout.TouchButtons.instance.tickMouse(nanoTime());
         io.github.wdy.easytouch.layout.TouchButtons.instance.flushMouse();
@@ -200,7 +201,8 @@ public final class TouchInput {
             tracker.accept(sample);
             if (!active) continue;
             TouchInputEvent forwarded = new TouchInputEvent(sample);
-            forwarded.consumed = mapTouch.accept(sample);
+            forwarded.consumed = questTouch.accept(sample);
+            if (!forwarded.consumed) forwarded.consumed = mapTouch.accept(sample);
             if (!forwarded.consumed) forwarded.consumed = io.github.wdy.easytouch.layout.TouchButtons.instance.accept(sample);
             if (!forwarded.consumed || sample.kind == TouchSample.Kind.RESET)
                 forwarded.consumed |= io.github.wdy.easytouch.smeltery.SmelteryTouch.accept(sample);
@@ -222,7 +224,7 @@ public final class TouchInput {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void gui(GuiOpenEvent event) {
         // Drop queued GUI contacts before returning to gameplay (and vice versa).
-        mapTouch.reset();
+        mapTouch.reset(); questTouch.reset();
         queue.reset();
         guiMouse.cancel();
         syncMouseButtons();
@@ -231,7 +233,7 @@ public final class TouchInput {
     @SubscribeEvent
     public void unload(WorldEvent.Unload event) {
         if (event.world.isRemote) {
-            mapTouch.reset();
+            mapTouch.reset(); questTouch.reset();
         queue.reset();
             guiMouse.cancel();
             syncMouseButtons();
