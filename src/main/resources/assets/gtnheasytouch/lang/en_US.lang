@@ -43,3 +43,6 @@ easytouch.neiMenu.11=Confirm pickup
 easytouch.neiMenu.12=Cancel
 easytouch.split.stopped=Pickup stopped; cursor holds %s / %s items. Check storage or connection before retrying.
 easytouch.split.progress=Taking %s / %s; click again to stop
+
+easytouch.neiMenu.13=Expand
+easytouch.neiMenu.14=Collapse

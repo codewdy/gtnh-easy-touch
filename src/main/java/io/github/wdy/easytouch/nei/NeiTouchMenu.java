@@ -1,6 +1,11 @@
 package io.github.wdy.easytouch.nei;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Field;
+import codechicken.nei.CollapsibleItems;
+import codechicken.nei.ItemsPanelGrid;
+import codechicken.nei.ItemPanel;
+import codechicken.nei.NEIClientUtils;
 import java.util.HashMap;
 import java.util.Map;
 import codechicken.nei.ItemPanels;
@@ -37,6 +42,8 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
     private boolean mouseSliding;
     private static final int ROW = 22;
     private static final int[] PANEL_ACTIONS = {1, 2, 3, 4};
+    private static final int[] GROUP_EXPAND_ACTIONS = {1, 2, 3, 4, 13};
+    private static final int[] GROUP_COLLAPSE_ACTIONS = {1, 2, 3, 4, 14};
     private static final int[] RECIPE_ACTIONS = {1, 2, 3};
     private static final int[] INVENTORY_ACTIONS = {5, 6};
     private static final int[] INVENTORY_NEI_ACTIONS = {1, 2, 3, 4, 7};
@@ -50,6 +57,8 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
     private final Minecraft mc = Minecraft.getMinecraft();
     private final Map<String, Integer> contacts = new HashMap<>();
     private final Method bookmark;
+    private final Field forceExpand;
+    private int groupIndex = -1;
     private final NeiRecipeTouchTarget recipeTargets;
     private NeiRecipeTouchTarget.Selection recipeSelection;
     private final ContainerItemTarget inventoryTargets;
@@ -66,6 +75,8 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
     private final ItemTouchGesture gesture;
 
     private NeiTouchMenu() throws ReflectiveOperationException {
+        forceExpand = ItemsPanelGrid.class.getDeclaredField("forceExpand");
+        forceExpand.setAccessible(true);
         // RC2 exposes no public entry point for the complete unmodified A-key operation.
         bookmark = ShortcutInputHandler.class.getDeclaredMethod("saveRecipeInBookmark",
             ItemStack.class, boolean.class, boolean.class);
@@ -217,6 +228,14 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
             inventorySelection = slot == null ? null : new ContainerItemTarget.Selection(gui, slot);
             actions = inventorySelection != null || aeSelection != null || storageSelection != null ? INVENTORY_ACTIONS
                 : recipeSelection == null ? PANEL_ACTIONS : RECIPE_ACTIONS;
+            groupIndex = -1;
+            if (target == ItemPanels.itemPanel && !forceExpand.getBoolean(ItemPanels.itemPanel.getGrid())) {
+                ItemPanel.ItemPanelSlot group = ItemPanels.itemPanel.getSlotMouseOver(x, y);
+                if (group != null && group.groupIndex >= 0 && group.groupSize > 1) {
+                    groupIndex = group.groupIndex;
+                    actions = group.extended ? GROUP_COLLAPSE_ACTIONS : GROUP_EXPAND_ACTIONS;
+                }
+            }
             menuOpen = false;
             holdContact = id;
             stack = item.copy();
@@ -317,6 +336,19 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
                 requested = quantity; received = 0; awaiting = 0;
                 deadline = System.currentTimeMillis() + 3000;
             } else if (inventorySelection != null) inventorySelection.split(screen, quantity);
+            close();
+            return;
+        }
+        if (action == 13 || action == 14) {
+            if (panel == ItemPanels.itemPanel && !forceExpand.getBoolean(ItemPanels.itemPanel.getGrid())) {
+                ItemPanel.ItemPanelSlot group = ItemPanels.itemPanel.getSlotMouseOver(itemX, itemY);
+                if (group != null && group.groupIndex == groupIndex && groupIndex >= 0 && group.groupSize > 1) {
+                    CollapsibleItems.setExpanded(groupIndex, action == 13);
+                    ItemsPanelGrid grid = ItemPanels.itemPanel.getGrid();
+                    grid.setItems(grid.rawItems);
+                    NEIClientUtils.playClickSound();
+                }
+            }
             close();
             return;
         }
