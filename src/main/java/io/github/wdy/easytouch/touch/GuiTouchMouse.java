@@ -20,6 +20,8 @@ public final class GuiTouchMouse implements TouchMouse.Port {
     @Override public boolean active() { return Display.isActive() && mc.currentScreen != null; }
 
     @Override public void move(float x, float y) {
+        if (cpw.mods.fml.common.Loader.isModLoaded("NotEnoughItems"))
+            io.github.wdy.easytouch.nei.StructurePreviewTouch.move(x, y);
         // addMoveEvent expects logical window pixels and applies the DPI scale itself.
         float scale = Display.getPixelScaleFactor();
         try (SDL_MouseMotionEvent motion = SDL_MouseMotionEvent.calloc()) {
@@ -33,6 +35,8 @@ public final class GuiTouchMouse implements TouchMouse.Port {
     @Override public int width() { return mc.displayWidth; }
     @Override public int height() { return mc.displayHeight; }
     @Override public void button(int button, boolean down) {
+        if (cpw.mods.fml.common.Loader.isModLoaded("NotEnoughItems"))
+            io.github.wdy.easytouch.nei.StructurePreviewTouch.button(down);
         if (down) heldButton = button;
         if (down || !TouchInput.mouseButtonDown(heldButton)
                 && !io.github.wdy.easytouch.layout.TouchButtons.instance.mouseHeld(heldButton))

@@ -111,6 +111,15 @@ public final class TouchInput {
 
     public static boolean guiAwaitingSecond() { return installed != null && installed.guiMouse.awaitingSecond(); }
 
+    public static boolean hasNativeContacts() {
+        return installed != null && installed.active && installed.tracker.nativeCount() > 0;
+    }
+
+    public static boolean guiTouchButtonDown(int button) {
+        return installed != null && installed.guiMouse.held()
+            && installed.guiMousePort.buttonMask() == (button == 0 ? 1 : button == 1 ? 4 : 2);
+    }
+
     public static boolean guiMouseHeld() { return installed != null && installed.guiMouse.held(); }
 
     /** Lets an item gesture use the same mouse owner and physical-button merging as ordinary GUI touch. */
@@ -134,15 +143,21 @@ public final class TouchInput {
     }
 
     private void syncMouseButtons() {
-        if (active && mouseFilter != null && "ready".equals(status)) {
+        if ((active || queue.nativeTouchSeen()) && mouseFilter != null && "ready".equals(status)) {
             // SDL's aggregate includes the synthetic mouse we filtered. Publish only real buttons + our GUI owner.
+            io.github.wdy.easytouch.layout.TouchButtons buttons =
+                io.github.wdy.easytouch.layout.TouchButtons.instance;
             Mouse.sdlMouseButtonFlags = mouseFilter.physicalButtons() | (guiMouse.held() ? guiMousePort.buttonMask() : 0)
-                | io.github.wdy.easytouch.layout.TouchButtons.instance.mouseFlags();
+                | (buttons == null ? 0 : buttons.mouseFlags());
         }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void render(TickEvent.RenderTickEvent event) {
+        // The first native DOWN may arrive during Display.update, before the next
+        // client tick activates touch. SDL already exposes its synthetic left
+        // button then; mask it before a GUI can rotate from the old pointer position.
+        syncMouseButtons();
         if (!active) return;
         if (!Display.isActive() || mc.currentScreen == null) guiMouse.cancel();
         // Display.update overwrites SDL button flags even on frames without a client tick.
