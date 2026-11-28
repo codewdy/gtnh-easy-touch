@@ -36,7 +36,8 @@ final class ContainerItemTarget {
         }
 
         boolean matches(GuiContainer gui, Slot current) {
-            return current == slot && gui.inventorySlots == container && container.windowId == windowId;
+            return current == slot && gui.inventorySlots == container && container.windowId == windowId
+                && container.inventorySlots.contains(slot);
         }
 
         boolean canSplit() {

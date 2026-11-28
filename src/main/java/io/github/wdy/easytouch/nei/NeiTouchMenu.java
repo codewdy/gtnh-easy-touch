@@ -267,7 +267,9 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
         if (aeSelection != null) return aeSelection.current()
             && mc.thePlayer.inventory.getItemStack() == null;
         if (inventorySelection != null) {
-            Slot current = inventoryTargets.at(screen, itemX, itemY);
+            // MUI replaces coordinate lookup with its frame-cached hovered slot.
+            // The pointer is now over the menu; validate the captured slot directly.
+            Slot current = inventorySelection.slot;
             return inventorySelection.matches(screen, current) && mc.thePlayer != null
                 && mc.thePlayer.inventory.getItemStack() == null
                 && ItemStack.areItemStacksEqual(stack, current.getStack());
