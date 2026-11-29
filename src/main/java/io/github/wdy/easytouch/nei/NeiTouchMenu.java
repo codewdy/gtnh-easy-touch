@@ -48,6 +48,12 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
     private static final int[] INVENTORY_ACTIONS = {5, 6};
     private static final int[] INVENTORY_NEI_ACTIONS = {1, 2, 3, 4, 7};
     private static final int[] QUANTITY_ACTIONS = {9, 10, 11, 12};
+    private ItemStack[] alternatives;
+    private int choiceOffset, choicePressed = -1;
+    private String choiceContact;
+    private float choiceStartX, choiceStartY;
+    private int choiceStartOffset;
+    private boolean choiceDragged;
     private int quantity, maximum;
     private AeItemTarget aeTargets;
     private AeItemTarget.Selection aeSelection, pendingAe;
@@ -153,9 +159,16 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
         return null;
     }
 
+    private boolean choosing() { return actions.length > 0 && actions[0] >= 100; }
+
+    private int visibleRows() {
+        return choosing() ? Math.min(actions.length, Math.max(1, (screen.height - 8) / ROW)) : actions.length;
+    }
+
     private int hit(int x, int y) {
-        return menuOpen && stack != null && x >= left && x < left + width && y >= top && y < top + ROW * actions.length
-            ? (y - top) / ROW : -1;
+        if (!menuOpen || stack == null || x < left || x >= left + width || y < top || y >= top + ROW * visibleRows()) return -1;
+        int index = (y - top) / ROW + (choosing() ? choiceOffset : 0);
+        return index < actions.length ? index : -1;
     }
 
     private boolean accept(TouchSample sample) {
@@ -171,6 +184,23 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
             }
             Integer captured = contacts.get(id);
             if (captured != null) {
+                if (id.equals(choiceContact) && screen != null && choosing()) {
+                    float dx = (sample.x - choiceStartX) * mc.displayWidth;
+                    float dy = (sample.y - choiceStartY) * mc.displayHeight;
+                    if (dx * dx + dy * dy > 100) choiceDragged = true;
+                    if (choiceDragged) {
+                        int shift = Math.round((choiceStartY - sample.y) * screen.height / ROW);
+                        choiceOffset = Math.max(0, Math.min(actions.length - visibleRows(), choiceStartOffset + shift));
+                    }
+                    if (sample.kind == TouchSample.Kind.UP || sample.kind == TouchSample.Kind.CANCEL) {
+                        choicePressed = -1;
+                        choiceContact = null;
+                        contacts.remove(id);
+                        int row = hit((int) (sample.x * screen.width), (int) (sample.y * screen.height));
+                        if (sample.kind == TouchSample.Kind.UP && !choiceDragged && row >= 0 && captured == actions[row]) select(row);
+                    }
+                    return true;
+                }
                 if (captured == 10 && screen != null && actions == QUANTITY_ACTIONS) {
                     if (sample.kind != TouchSample.Kind.CANCEL) slide((int) (sample.x * screen.width));
                 }
@@ -199,6 +229,12 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
                 if (sample.kind == TouchSample.Kind.DOWN) {
                     int row = hit(x, y);
                     contacts.put(id, row < 0 ? -1 : actions[row]);
+                    if (row >= 0 && choosing() && choiceContact == null) {
+                        choiceContact = id;
+                        choicePressed = row;
+                        choiceStartX = sample.x; choiceStartY = sample.y;
+                        choiceStartOffset = choiceOffset; choiceDragged = false;
+                    } else if (choosing() && choiceContact != null) contacts.put(id, -1);
                     if (menuOpen && row < 0) close();
                     else if (row >= 0 && actions[row] == 10) slide(x);
                 }
@@ -223,6 +259,22 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
             panel = target;
             recipeSelection = target instanceof RecipeWidget
                 ? new NeiRecipeTouchTarget.Selection((RecipeWidget) target, x, y) : null;
+            if (recipeSelection != null) {
+                codechicken.nei.PositionedStack positioned = recipeSelection.widget.getPositionedStackMouseOver(x, y);
+                if (positioned != null) {
+                    positioned = positioned.copy();
+                    positioned.generatePermutations();
+                    java.util.List<ItemStack> choices = new java.util.ArrayList<>();
+                    for (ItemStack candidate : positioned.items) {
+                        if (candidate == null) continue;
+                        boolean duplicate = false;
+                        for (ItemStack existing : choices)
+                            if (ItemStack.areItemStacksEqual(existing, candidate)) { duplicate = true; break; }
+                        if (!duplicate) choices.add(candidate.copy());
+                    }
+                    if (choices.size() > 1) alternatives = choices.toArray(new ItemStack[0]);
+                }
+            }
             aeSelection = ae;
             storageSelection = storage == null ? null : storage.copy();
             inventorySelection = slot == null ? null : new ContainerItemTarget.Selection(gui, slot);
@@ -236,6 +288,7 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
                     actions = group.extended ? GROUP_COLLAPSE_ACTIONS : GROUP_EXPAND_ACTIONS;
                 }
             }
+            if (alternatives != null) { choiceOffset = 0; choiceActions(); }
             menuOpen = false;
             holdContact = id;
             stack = item.copy();
@@ -251,12 +304,17 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
         }
     }
 
+    private void choiceActions() {
+        actions = new int[alternatives.length];
+        for (int i = 0; i < actions.length; i++) actions[i] = 100 + i;
+    }
+
     private void sizeMenu() {
         width = actions == QUANTITY_ACTIONS ? Math.min(180, screen.width - 4) : 64;
-        for (int i = 0; i < actions.length; i++) width = Math.max(width, mc.fontRenderer.getStringWidth(label(i)) + 20);
+        for (int i = 0; i < actions.length; i++) width = Math.max(width, mc.fontRenderer.getStringWidth(label(i)) + (actions[i] >= 100 ? 32 : 20));
         width = Math.min(width, screen.width - 8);
         left = Math.max(4, Math.min(itemX, screen.width - width - 4));
-        top = Math.max(4, Math.min(itemY, screen.height - ROW * actions.length - 4));
+        top = Math.max(4, Math.min(itemY, screen.height - ROW * visibleRows() - 4));
     }
 
     private boolean targetCurrent() throws ReflectiveOperationException {
@@ -276,6 +334,8 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
         }
         Widget currentWidget = panelAt(itemX, itemY);
         if (currentWidget == null) currentWidget = recipeTargets.widgetAt(screen, itemX, itemY);
+        // Candidate stacks are snapshots. NEI may advance the grouped recipe while this panel is open.
+        if (recipeSelection != null && alternatives != null) return currentWidget == recipeSelection.widget;
         if (recipeSelection != null && (!(currentWidget instanceof RecipeWidget)
                 || !recipeSelection.matches((RecipeWidget) currentWidget, itemX, itemY))) return false;
         ItemStack current = currentWidget == panel ? stackAt(screen, panel, itemX, itemY) : null;
@@ -314,6 +374,12 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
     private void select(int row) throws ReflectiveOperationException {
         if (!targetCurrent()) { close(); return; }
         int action = actions[row];
+        if (action >= 100) {
+            stack = alternatives[action - 100].copy();
+            actions = RECIPE_ACTIONS;
+            sizeMenu();
+            return;
+        }
         if (action == 6 || action == 7) {
             actions = action == 6 ? INVENTORY_NEI_ACTIONS : INVENTORY_ACTIONS;
             sizeMenu();
@@ -376,6 +442,7 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
     }
 
     private String label(int row) {
+        if (actions[row] >= 100) return alternatives[actions[row] - 100].getDisplayName();
         if (actions[row] == 9) return I18n.format("easytouch.split.quantity", quantity, maximum);
         if (actions[row] == 10) return "";
         return I18n.format("easytouch.neiMenu." + actions[row]);
@@ -408,6 +475,8 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
     }
     private void close() {
         gesture.cancel();
+        alternatives = null;
+        choiceContact = null; choiceOffset = 0; choicePressed = -1;
         screen = null; stack = null; panel = null; recipeSelection = null; inventorySelection = null;
         storageSelection = null;
         holdContact = null; menuOpen = false; aeSelection = null; mouseSliding = false;
@@ -428,17 +497,39 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
         try {
             int row = hit(x, y);
             if (button != 0 || row < 0) close();
+            else if (choosing()) {
+                choicePressed = row; choiceDragged = false;
+                choiceStartX = x / (float) screen.width; choiceStartY = y / (float) screen.height;
+                choiceStartOffset = choiceOffset;
+            }
             else if (actions[row] == 10) { mouseSliding = true; slide(x); }
             else select(row);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) { fail(error); }
         return true;
     }
     @Override public void onMouseDragged(GuiContainer gui, int x, int y, int button, long time) {
+        if (gui == screen && choosing() && choicePressed >= 0 && choiceContact == null) {
+            float dx = x - choiceStartX * screen.width, dy = y - choiceStartY * screen.height;
+            if (dx * dx + dy * dy > 16) choiceDragged = true;
+            if (choiceDragged) {
+                choiceOffset = Math.max(0, Math.min(actions.length - visibleRows(), choiceStartOffset - Math.round(dy / ROW)));
+            }
+        }
         if (mouseSliding && gui == screen) slide(x);
     }
-    @Override public void onMouseUp(GuiContainer gui, int x, int y, int button) { mouseSliding = false; }
+    @Override public void onMouseUp(GuiContainer gui, int x, int y, int button) {
+        mouseSliding = false;
+        if (gui == screen && choosing() && choicePressed >= 0 && choiceContact == null) {
+            int selected = choicePressed;
+            choicePressed = -1;
+            try {
+                if (!choiceDragged && hit(x, y) == selected) select(selected);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError error) { fail(error); }
+        }
+    }
     @Override public boolean mouseScrolled(GuiContainer gui, int x, int y, int scroll) {
         if (gui != screen || !menuOpen) return false;
+        if (choosing()) choiceOffset = Math.max(0, Math.min(actions.length - visibleRows(), choiceOffset - Integer.signum(scroll)));
         if (actions == QUANTITY_ACTIONS) quantity = Math.max(1, Math.min(maximum, quantity + Integer.signum(scroll)));
         return true;
     }
@@ -468,9 +559,10 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
         GL11.glTranslatef(0, 0, 500);
         GL11.glDisable(GL11.GL_DEPTH_TEST);
         try {
-            Gui.drawRect(left - 1, top - 1, left + width + 1, top + ROW * actions.length + 1, 0xff777777);
-            for (int i = 0; i < actions.length; i++) {
-                int y = top + i * ROW;
+            Gui.drawRect(left - 1, top - 1, left + width + 1, top + ROW * visibleRows() + 1, 0xff777777);
+            int first = choosing() ? choiceOffset : 0;
+            for (int i = first; i < first + visibleRows(); i++) {
+                int y = top + (i - first) * ROW;
                 Gui.drawRect(left, y, left + width, y + ROW, 0xf0202020);
                 if (i > 0) Gui.drawRect(left + 4, y, left + width - 4, y + 1, 0xff555555);
                 if (actions[i] == 10) {
@@ -479,7 +571,13 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
                     Gui.drawRect(left + 12, y + 9, knob, y + 13, 0xff55bbff);
                     Gui.drawRect(knob - 4, y + 3, knob + 5, y + ROW - 3, 0xffeeeeee);
                 }
-                mc.fontRenderer.drawStringWithShadow(label(i), left + 10, y + (ROW - 8) / 2, enabled(i) ? 0xffffff : 0x777777);
+                if (actions[i] >= 100) {
+                    net.minecraft.client.renderer.RenderHelper.enableGUIStandardItemLighting();
+                    codechicken.nei.guihook.GuiContainerManager.drawItem(left + 4, y + 3, alternatives[actions[i] - 100]);
+                    net.minecraft.client.renderer.RenderHelper.disableStandardItemLighting();
+                    GL11.glDisable(GL11.GL_DEPTH_TEST);
+                }
+                mc.fontRenderer.drawStringWithShadow(mc.fontRenderer.trimStringToWidth(label(i), width - (actions[i] >= 100 ? 32 : 20)), left + (actions[i] >= 100 ? 26 : 10), y + (ROW - 8) / 2, enabled(i) ? 0xffffff : 0x777777);
             }
         } finally {
             GL11.glEnable(GL11.GL_DEPTH_TEST);
