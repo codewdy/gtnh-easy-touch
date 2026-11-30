@@ -48,6 +48,22 @@ final class NeiTreeQuantityScroll {
         return item != null && item.recipeId != null ? item : null;
     }
 
+    boolean canvasAt(GuiCraftingTree tree, int x, int y) throws ReflectiveOperationException {
+        Object view = canvas.get(tree);
+        return view != null && (Boolean) isInWidget.invoke(view, x, y);
+    }
+
+    net.minecraft.item.ItemStack itemAt(GuiCraftingTree tree, int x, int y)
+            throws ReflectiveOperationException {
+        Object view = canvas.get(tree);
+        if (view == null || (Boolean) isDragging.invoke(view)
+                || !(Boolean) isInWidget.invoke(view, x, y)) return null;
+        Object node = nodeAt.invoke(view, new Point2D.Double(x, y));
+        if (node == null) return null;
+        BookmarkItem item = (BookmarkItem) ingredient.get(node);
+        return item == null ? null : item.itemStack;
+    }
+
     List<BookmarkItem> outputs(GuiCraftingTree tree) throws ReflectiveOperationException {
         List<BookmarkItem> outputs = new ArrayList<>();
         Object view = canvas.get(tree);

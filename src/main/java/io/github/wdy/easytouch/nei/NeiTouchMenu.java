@@ -40,6 +40,14 @@ import org.lwjgl.opengl.GL11;
 /** Captures panel contacts before GUI mouse injection; ordinary mouse input stays native. */
 public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInputHandler {
     private boolean mouseSliding;
+    private String canvasContact;
+    private GuiContainer canvasScreen;
+    private final ItemTouchGesture canvasGesture = new ItemTouchGesture(new ItemTouchGesture.Port() {
+        public void hover(float x, float y) { new GuiTouchMouse(Minecraft.getMinecraft()).move(x, y); }
+        public void drag(TouchSample sample) { TouchInput.dragGuiTouch(sample); }
+        public void cancelDrag() { TouchInput.cancelGuiTouch(); }
+        public void menu() { }
+    });
     private static final int ROW = 22;
     private static final int[] PANEL_ACTIONS = {1, 2, 3, 4};
     private static final int[] GROUP_EXPAND_ACTIONS = {1, 2, 3, 4, 13};
@@ -98,7 +106,8 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
             public void drag(TouchSample sample) {
                 // GuiRecipe handles widget clicks before GuiContainerManager's input handlers.
                 // A drag replays DOWN too, so suppress it as well as a stationary tap.
-                if (recipeSelection != null) { hover(sample.x, sample.y); return; }
+                if (recipeSelection != null || panel instanceof codechicken.nei.recipe.GuiRecipeCatalyst
+                        || panel instanceof NeiRecipeTouchTarget.TreeItemWidget) { hover(sample.x, sample.y); return; }
                 TouchInput.dragGuiTouch(sample);
             }
             public void cancelDrag() { TouchInput.cancelGuiTouch(); }
@@ -106,7 +115,8 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
                 menuOpen = true; sizeMenu();
             }
             public void tap(TouchSample down, TouchSample up) {
-                if (recipeSelection != null) return;
+                if (recipeSelection != null || panel instanceof codechicken.nei.recipe.GuiRecipeCatalyst
+                        || panel instanceof NeiRecipeTouchTarget.TreeItemWidget) return;
                 TouchInput.dragGuiTouch(down);
                 TouchInput.dragGuiTouch(up);
             }
@@ -145,6 +155,11 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
     }
 
     private ItemStack stackAt(GuiContainer gui, Widget widget, int x, int y) throws ReflectiveOperationException {
+        if (widget instanceof codechicken.nei.recipe.GuiRecipeCatalyst) {
+            codechicken.nei.PositionedStack machine =
+                ((codechicken.nei.recipe.GuiRecipeCatalyst) widget).getPositionedStackMouseOver(x, y);
+            return machine == null ? null : machine.item;
+        }
         ItemStack item = widget.getStackMouseOver(x, y);
         if (item != null || !(widget instanceof RecipeWidget)) return item;
         item = recipeTargets.tinkerFluid((RecipeWidget) widget, x, y);
@@ -172,7 +187,7 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
     }
 
     private boolean accept(TouchSample sample) {
-        if (sample.kind == TouchSample.Kind.RESET) { pendingAe = null; close(); contacts.clear(); return false; }
+        if (sample.kind == TouchSample.Kind.RESET) { pendingAe = null; close(); canvasGesture.cancel(); canvasContact = null; canvasScreen = null; contacts.clear(); return false; }
         if (sample.simulated() || !sample.valid()) return false;
         String id = sample.deviceId + ":" + sample.fingerId;
         try {
@@ -180,6 +195,19 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
             if (pendingAe != null && sample.kind == TouchSample.Kind.DOWN) {
                 pendingAe = null;
                 contacts.put(id, -1);
+                return true;
+            }
+            if (canvasContact != null && (mc.currentScreen != canvasScreen || !Display.isActive())) {
+                canvasGesture.cancel();
+                canvasContact = null;
+                canvasScreen = null;
+            }
+            if (id.equals(canvasContact)) {
+                canvasGesture.accept(sample);
+                if (sample.kind == TouchSample.Kind.UP || sample.kind == TouchSample.Kind.CANCEL) {
+                    canvasContact = null;
+                    canvasScreen = null;
+                }
                 return true;
             }
             Integer captured = contacts.get(id);
@@ -244,6 +272,14 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
                     || TouchInput.guiAwaitingSecond()) return false;
             Widget target = panelAt(x, y);
             if (target == null) target = recipeTargets.widgetAt(gui, x, y);
+            if (target == null && recipeTargets.treeCanvasAt(gui, x, y)) {
+                // Blank canvas taps dismiss hover without replaying a native left click.
+                // Movement still replays the press so NEI can pan the canvas.
+                canvasContact = id;
+                canvasScreen = gui;
+                canvasGesture.start(sample, mc.displayWidth, mc.displayHeight);
+                return true;
+            }
             // EZ Storage overlays its virtual items on empty InventoryBasic slots.
             // Resolve the displayed item first so those placeholders cannot mask it.
             ItemStack storage = target == null ? storageTargets.at(gui, x, y) : null;
@@ -547,7 +583,10 @@ public final class NeiTouchMenu implements codechicken.nei.guihook.IContainerInp
     @Override public void onMouseScrolled(GuiContainer gui, int x, int y, int scroll) { pendingAe = null; }
 
     @SubscribeEvent
-    public void gui(GuiOpenEvent event) { pendingAe = null; close(); }
+    public void gui(GuiOpenEvent event) {
+        pendingAe = null; close();
+        canvasGesture.cancel(); canvasContact = null; canvasScreen = null;
+    }
 
     @SubscribeEvent
     public void draw(GuiScreenEvent.DrawScreenEvent.Post event) {

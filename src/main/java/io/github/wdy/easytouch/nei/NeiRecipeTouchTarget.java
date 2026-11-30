@@ -11,6 +11,19 @@ import net.minecraft.client.gui.inventory.GuiContainer;
 /** Resolves the actual displayed recipe, including scrolling and grouped recipe variants. */
 final class NeiRecipeTouchTarget {
     private final Field container;
+    private final NeiTreeQuantityScroll treeTargets = new NeiTreeQuantityScroll();
+    private TreeItemWidget treeWidget;
+
+    final class TreeItemWidget extends Widget {
+        private final codechicken.nei.bookmark.tree.GuiCraftingTree tree;
+
+        TreeItemWidget(codechicken.nei.bookmark.tree.GuiCraftingTree tree) { this.tree = tree; }
+        @Override public void draw(int x, int y) { }
+        @Override public net.minecraft.item.ItemStack getStackMouseOver(int x, int y) {
+            try { return treeTargets.itemAt(tree, x, y); }
+            catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
+        }
+    }
 
     NeiRecipeTouchTarget() throws ReflectiveOperationException {
         // RC2 exposes the widgets, but not the recipe screen's scroll container.
@@ -18,8 +31,22 @@ final class NeiRecipeTouchTarget {
         container.setAccessible(true);
     }
 
-    RecipeWidget widgetAt(GuiContainer gui, int x, int y) throws IllegalAccessException {
+    boolean treeCanvasAt(GuiContainer gui, int x, int y) throws ReflectiveOperationException {
+        return gui instanceof codechicken.nei.bookmark.tree.GuiCraftingTree
+            && treeTargets.canvasAt((codechicken.nei.bookmark.tree.GuiCraftingTree) gui, x, y);
+    }
+
+    Widget widgetAt(GuiContainer gui, int x, int y) throws IllegalAccessException {
+        if (gui instanceof codechicken.nei.bookmark.tree.GuiCraftingTree) {
+            if (treeWidget == null || treeWidget.tree != gui)
+                treeWidget = new TreeItemWidget((codechicken.nei.bookmark.tree.GuiCraftingTree) gui);
+            return treeWidget.getStackMouseOver(x, y) == null ? null : treeWidget;
+        }
+        treeWidget = null;
         if (!(gui instanceof GuiRecipe)) return null;
+        codechicken.nei.recipe.GuiRecipeCatalyst catalysts = ((GuiRecipe<?>) gui).getRecipeCatalystWidget();
+        if (catalysts.isShowWidget() && catalysts.getPositionedStackMouseOver(x, y) != null)
+            return catalysts;
         Widget widget = ((WidgetContainer) container.get(gui)).getWidgetUnderMouse(x, y);
         return widget instanceof RecipeWidget ? (RecipeWidget) widget : null;
     }
