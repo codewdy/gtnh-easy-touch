@@ -216,9 +216,12 @@ public final class TouchInput {
             tracker.accept(sample);
             if (!active) continue;
             TouchInputEvent forwarded = new TouchInputEvent(sample);
-            forwarded.consumed = questTouch.accept(sample);
-            if (!forwarded.consumed) forwarded.consumed = mapTouch.accept(sample);
-            if (!forwarded.consumed) forwarded.consumed = io.github.wdy.easytouch.layout.TouchButtons.instance.accept(sample);
+            // Overlay buttons own their contacts before underlying GUI gestures see them.
+            forwarded.consumed = io.github.wdy.easytouch.layout.TouchButtons.instance.accept(sample);
+            if (!forwarded.consumed || sample.kind == TouchSample.Kind.RESET)
+                forwarded.consumed |= questTouch.accept(sample);
+            if (!forwarded.consumed || sample.kind == TouchSample.Kind.RESET)
+                forwarded.consumed |= mapTouch.accept(sample);
             if (!forwarded.consumed || sample.kind == TouchSample.Kind.RESET)
                 forwarded.consumed |= io.github.wdy.easytouch.smeltery.SmelteryTouch.accept(sample);
             if (!forwarded.consumed || sample.kind == TouchSample.Kind.RESET) forwarded.consumed |= VendingTouch.accept(sample);
