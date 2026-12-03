@@ -90,7 +90,9 @@ final class NeiTreeQuantityScroll {
             Long batches = bookmarks.createRecipeChainMath(groupId).outputRecipes.get(item.recipeId);
             if (batches != null) current = item.getStackSize(item.getAmount(batches));
         }
-        long amount = ExactCraftingTargets.adjusted(current, steps);
+        long amount = steps == Integer.MIN_VALUE
+            ? maximum(tree, bookmarks, groupId, item) : ExactCraftingTargets.adjusted(current, steps);
+        if (amount <= 0) return;
         ExactCraftingTargets.set(bookmarks, item, amount);
         long batches = InitialCraftingQuantity.above(amount - 1,
             count -> item.getStackSize(item.getAmount(count)));
@@ -102,6 +104,41 @@ final class NeiTreeQuantityScroll {
         }
         bookmarks.onItemsChanged();
         rebuild.invoke(tree, new Object[] {null});
+    }
+
+    private long maximum(GuiCraftingTree tree, BookmarkGrid bookmarks, int groupId, BookmarkItem item) throws ReflectiveOperationException {
+        net.minecraft.client.gui.inventory.GuiContainer source = tree.getFirstScreen();
+        if (source == null || source == tree || source.inventorySlots == null) return 0;
+        codechicken.nei.ItemStackAmount inventory =
+            codechicken.nei.recipe.AutoCraftingManager.getInventoryItems(source);
+        // EZStorage's installed NEI mixin already includes core storage here.
+        // Use the same inventory source as the native crafting tree, exactly once.
+        long low = 0, high = Integer.MAX_VALUE;
+        while (low < high) {
+            long middle = low + (high - low + 1) / 2;
+            codechicken.nei.recipe.chain.RecipeChainMath plan = bookmarks.createRecipeChainMath(groupId);
+            plan.outputRecipes.clear();
+            plan.outputRecipes.put(item.recipeId, middle);
+            plan.initialItems.clear();
+            for (net.minecraft.item.ItemStack stack : inventory.values()) {
+                plan.initialItems.add(BookmarkItem.of(groupId, codechicken.nei.recipe.StackInfo.withAmount(
+                    stack, inventory.getOrDefault(stack, 0L))));
+            }
+            plan.refresh();
+            // getMissedItems also includes surplus outputs; only unresolved ingredient
+            // demand prevents crafting. NEI has already deducted stock and reusable tools.
+            boolean missing = false;
+            for (BookmarkItem ingredient : plan.recipeIngredients) {
+                if (!plan.requiredAmount.containsKey(plan.preferredItems.get(ingredient))
+                        && plan.requiredAmount.getOrDefault(ingredient, ingredient.getAmount()) > 0) {
+                    missing = true;
+                    break;
+                }
+            }
+            if (!missing) low = middle;
+            else high = middle - 1;
+        }
+        return Math.min(Integer.MAX_VALUE, item.getStackSize(item.getAmount(low)));
     }
 
     private static Field field(Class<?> owner, String name) throws ReflectiveOperationException {

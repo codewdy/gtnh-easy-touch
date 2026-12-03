@@ -27,7 +27,7 @@ public final class NeiTreeQuantityButtons extends Gui {
     }
 
     private static final int WIDTH = 38;
-    private static final int MAX_HEIGHT = 104;
+    private static final int MAX_HEIGHT = 124;
     private int height = MAX_HEIGHT;
     private int xPosition = 12;
     private int yPosition = 34;
@@ -103,18 +103,18 @@ public final class NeiTreeQuantityButtons extends Gui {
         int x = Mouse.getX() * current.width / mc.displayWidth;
         int y = current.height - Mouse.getY() * current.height / mc.displayHeight - 1;
         if (part(current, x, y) != pressedPart) { cancel(); return; }
-        if (pressedPart < 0 || !repeat.poll(Minecraft.getSystemTime())) return;
+        if (pressedPart <= 0 || !repeat.poll(Minecraft.getSystemTime())) return;
         try { change(steps(pressedPart)); }
         catch (ReflectiveOperationException | RuntimeException | LinkageError error) { context.failed(error); }
     }
 
-    // -2 is the output selector, -1 is outside; 0..3 are the quantity buttons.
+    // -2 is the output selector, -1 is outside; 0..4 are the quantity buttons.
     private int part(GuiScreen gui, int x, int y) {
         if (!contains(gui, x, y)) return -1;
         int localY = y - top(gui);
         if (localY < HEADER) return -2;
-        for (int row = 0; row < 4; row++) {
-            if (localY < HEADER + (row + 1) * (height - HEADER) / 4) return row;
+        for (int row = 0; row < 5; row++) {
+            if (localY < HEADER + (row + 1) * (height - HEADER) / 5) return row;
         }
         return -1;
     }
@@ -147,12 +147,15 @@ public final class NeiTreeQuantityButtons extends Gui {
     }
 
     private int steps(int part) {
+        if (part == 0) return Integer.MIN_VALUE;
+        part--;
         int amount = part == 0 || part == 3 ? 64 : 1;
         return part < 2 ? amount : -amount;
     }
 
     private String label(int part) {
-        return (part < 2 ? "+" : "") + steps(part)
+        if (part == 0) return "MAX";
+        return (part < 3 ? "+" : "") + steps(part)
             + (selected != null && StackInfo.isFluidDisplayItem(selected.itemStack) ? "L" : "");
     }
 
@@ -172,7 +175,7 @@ public final class NeiTreeQuantityButtons extends Gui {
                 heldButton = button;
                 pressedPart = part(gui, x, y);
                 if (pressedPart >= 0) {
-                    repeat.begin(Minecraft.getSystemTime());
+                    if (pressedPart > 0) repeat.begin(Minecraft.getSystemTime());
                     change(steps(pressedPart));
                 }
             }
@@ -231,9 +234,9 @@ public final class NeiTreeQuantityButtons extends Gui {
                     GL11.glDisable(GL11.GL_DEPTH_TEST);
                 }
                 if (outputCount > 1) mc.fontRenderer.drawStringWithShadow(">", x + WIDTH - 9, y + 8, 0xFFFFFF);
-                for (int i = 0; i < 4; i++) {
-                    int by = y + HEADER + i * (height - HEADER) / 4;
-                    int bottom = y + HEADER + (i + 1) * (height - HEADER) / 4;
+                for (int i = 0; i < 5; i++) {
+                    int by = y + HEADER + i * (height - HEADER) / 5;
+                    int bottom = y + HEADER + (i + 1) * (height - HEADER) / 5;
                     int bh = bottom - by;
                     boolean pressed = heldButton >= 0 && pressedPart == i;
                     drawRect(x + 1, by + 1, x + WIDTH - 1, bottom - 1,
