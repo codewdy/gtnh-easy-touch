@@ -25,19 +25,23 @@ public final class AutoTool {
         if (block.isAir(mc.theWorld, hit.blockX, hit.blockY, hit.blockZ)
                 || block.getBlockHardness(mc.theWorld, hit.blockX, hit.blockY, hit.blockZ) <= 0) return current;
         int metadata = mc.theWorld.getBlockMetadata(hit.blockX, hit.blockY, hit.blockZ);
+        boolean requiresWrench = "wrench".equals(block.getHarvestTool(metadata));
         int original = mc.thePlayer.inventory.currentItem;
         int best = original;
         try {
+            boolean suitable = !requiresWrench || isWrench(mc.thePlayer.getHeldItem());
             boolean harvest = block.canHarvestBlock(mc.thePlayer, metadata);
             float speed = block.getPlayerRelativeBlockHardness(mc.thePlayer, mc.theWorld, hit.blockX, hit.blockY, hit.blockZ);
             for (int slot = 0; slot < 9; slot++) {
                 ItemStack stack = mc.thePlayer.inventory.getStackInSlot(slot);
                 if (slot == original || stack == null || stack.stackSize <= 0) continue;
+                if (requiresWrench && !isWrench(stack)) continue;
                 mc.thePlayer.inventory.currentItem = slot;
                 boolean candidateHarvest = block.canHarvestBlock(mc.thePlayer, metadata);
                 float candidateSpeed = block.getPlayerRelativeBlockHardness(mc.thePlayer, mc.theWorld, hit.blockX, hit.blockY, hit.blockZ);
-                if (candidateSpeed > 0 && ((!harvest && candidateHarvest)
+                if (candidateSpeed > 0 && (!suitable || (!harvest && candidateHarvest)
                         || (harvest == candidateHarvest && candidateSpeed > speed + 0.000001F))) {
+                    suitable = true;
                     best = slot;
                     harvest = candidateHarvest;
                     speed = candidateSpeed;
@@ -48,4 +52,21 @@ public final class AutoTool {
         }
         return best;
     }
+
+    private static boolean isWrench(ItemStack stack) {
+        if (stack == null || stack.stackSize <= 0) return false;
+        // GT's getHarvestLevel ignores the requested tool class. Query its actual stats instead.
+        for (Class<?> type = stack.getItem().getClass(); type != null; type = type.getSuperclass()) {
+            if (!"gregtech.api.items.MetaGeneratedTool".equals(type.getName())) continue;
+            try {
+                Object stats = type.getMethod("getToolStats", ItemStack.class).invoke(stack.getItem(), stack);
+                return stats != null && Boolean.TRUE.equals(
+                        Class.forName("gregtech.api.interfaces.IToolStats").getMethod("isWrench").invoke(stats));
+            } catch (ReflectiveOperationException e) {
+                return false;
+            }
+        }
+        return stack.getItem().getToolClasses(stack).contains("wrench");
+    }
+
 }
