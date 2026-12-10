@@ -72,6 +72,7 @@ public final class ClientInput {
         io.github.wdy.easytouch.touch.ModularUiTouchInput.install();
         io.github.wdy.easytouch.smeltery.SmelteryTouch.install();
         io.github.wdy.easytouch.touch.VendingTouch.install();
+        io.github.wdy.easytouch.touch.QuestItemTouch.install();
         MinecraftForge.EVENT_BUS.register(client);
         FMLCommonHandler.instance().bus().register(client);
     }

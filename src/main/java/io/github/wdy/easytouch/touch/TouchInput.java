@@ -219,6 +219,8 @@ public final class TouchInput {
             // Overlay buttons own their contacts before underlying GUI gestures see them.
             forwarded.consumed = io.github.wdy.easytouch.layout.TouchButtons.instance.accept(sample);
             if (!forwarded.consumed || sample.kind == TouchSample.Kind.RESET)
+                forwarded.consumed |= QuestItemTouch.accept(sample);
+            if (!forwarded.consumed || sample.kind == TouchSample.Kind.RESET)
                 forwarded.consumed |= questTouch.accept(sample);
             if (!forwarded.consumed || sample.kind == TouchSample.Kind.RESET)
                 forwarded.consumed |= mapTouch.accept(sample);
