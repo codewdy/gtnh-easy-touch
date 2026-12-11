@@ -12,12 +12,13 @@ import codechicken.nei.recipe.Recipe.RecipeId;
 import codechicken.nei.recipe.RecipeHandlerRef;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiContainer;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.item.ItemStack;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.Display;
 
 /** Extends NEI's existing tree key to items, using the same favorite recipe expansion. */
-final class NeiFavoriteTreeShortcut {
+public final class NeiFavoriteTreeShortcut {
     static final String KEY = "bookmark.open_crafting_tree";
 
     private NeiFavoriteTreeShortcut() { }
@@ -32,7 +33,7 @@ final class NeiFavoriteTreeShortcut {
         return recipe != null && !FavoriteRecipes.FAVORITE_ITEM.equals(recipe.getHandlerName()) ? recipe : null;
     }
 
-    static boolean canUse(GuiContainer gui) {
+    static boolean canUse(GuiScreen gui) {
         Minecraft mc = Minecraft.getMinecraft();
         // Native recipe buttons can already have opened a tree before the last-key callbacks.
         // Never act on their old screen, or while a NEI text widget owns the keyboard.
@@ -52,6 +53,18 @@ final class NeiFavoriteTreeShortcut {
     static boolean openFavorite(GuiContainer gui) {
         RecipeId favorite = favoriteUnderMouse(gui);
         if (favorite == null) return false;
+        return openFavoriteRecipe(favorite);
+    }
+
+    /** Opens the same favorite tree for an explicit item on a non-container screen. */
+    public static boolean openFavorite(GuiScreen gui, ItemStack item) {
+        if (!canUse(gui) || item == null) return false;
+        RecipeId favorite = FavoriteRecipes.getFavorite(item);
+        if (favorite == null || FavoriteRecipes.FAVORITE_ITEM.equals(favorite.getHandlerName())) return false;
+        return openFavoriteRecipe(favorite);
+    }
+
+    private static boolean openFavoriteRecipe(RecipeId favorite) {
         RecipeHandlerRef recipe = RecipeHandlerRef.of(favorite);
         if (recipe == null) return false;
 

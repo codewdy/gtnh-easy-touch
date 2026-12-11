@@ -2,13 +2,16 @@ package io.github.wdy.easytouch.touch;
 
 import java.lang.reflect.Method;
 import java.util.List;
+import codechicken.nei.api.ShortcutInputHandler;
 import codechicken.nei.recipe.GuiCraftingRecipe;
 import codechicken.nei.recipe.GuiUsageRecipe;
 import io.github.wdy.easytouch.input.ItemTouchGesture;
+import io.github.wdy.easytouch.nei.NeiFavoriteTreeShortcut;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.item.ItemStack;
+import net.minecraft.client.resources.I18n;
 import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -18,6 +21,8 @@ import org.lwjgl.opengl.GL11;
 /** Optional BetterQuesting item gestures, without invoking reward selection on a tap. */
 public final class QuestItemTouch {
     private static final QuestItemTouch INSTANCE = new QuestItemTouch();
+    private static final int ROW = 22;
+    private static final int MENU_HEIGHT = 4 * ROW;
     private final Minecraft mc = Minecraft.getMinecraft();
     private GuiScreen owner;
     private ItemStack stack;
@@ -88,8 +93,19 @@ public final class QuestItemTouch {
         catch (NoSuchMethodException absent) { return; }
         for (Object child : (List<?>) children.invoke(panel)) clearNativeHover(child);
     }
+    private static void bookmark(ItemStack item) {
+        try {
+            Method save = ShortcutInputHandler.class.getDeclaredMethod("saveRecipeInBookmark",
+                ItemStack.class, boolean.class, boolean.class);
+            save.setAccessible(true);
+            save.invoke(null, item, false, false);
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            cpw.mods.fml.common.FMLLog.log(org.apache.logging.log4j.Level.WARN, error,
+                "[GTNH Easy Touch] Quest item bookmark unavailable");
+        }
+    }
     private int row(int x, int y) {
-        return x >= left && x < left + 100 && y >= top && y < top + 44 ? (y - top) / 22 : -1;
+        return x >= left && x < left + 100 && y >= top && y < top + MENU_HEIGHT ? (y - top) / ROW : -1;
     }
     private boolean touch(TouchSample s) {
         if (s.kind == TouchSample.Kind.RESET) { reset(); return false; }
@@ -110,12 +126,15 @@ public final class QuestItemTouch {
                 if (s.kind == TouchSample.Kind.UP) {
                     int selected = row((int)(s.x * owner.width), (int)(s.y * owner.height));
                     ItemStack item = stack;
+                    GuiScreen source = owner;
                     int action = pressed;
                     boolean activate = !selectionMoved && selected == action;
                     reset();
                     if (activate) {
                         if (action == 0) GuiCraftingRecipe.openRecipeGui("item", item);
-                        else GuiUsageRecipe.openRecipeGui("item", item);
+                        else if (action == 1) GuiUsageRecipe.openRecipeGui("item", item);
+                        else if (action == 2) bookmark(item);
+                        else if (action == 3) NeiFavoriteTreeShortcut.openFavorite(source, item);
                     }
                     return true;
                 }
@@ -149,7 +168,7 @@ public final class QuestItemTouch {
             TouchInput.cancelGuiTouch();
             owner = gui; stack = item.copy(); contact = id;
             left = Math.max(0, Math.min(x, gui.width - 100));
-            top = Math.max(0, Math.min(y, gui.height - 44));
+            top = Math.max(0, Math.min(y, gui.height - MENU_HEIGHT));
             gesture.start(s, mc.displayWidth, mc.displayHeight);
             return true;
         } catch (ReflectiveOperationException | RuntimeException error) {
@@ -169,9 +188,11 @@ public final class QuestItemTouch {
         try {
             GL11.glTranslatef(0, 0, 600);
             GL11.glDisable(GL11.GL_DEPTH_TEST);
-            Gui.drawRect(left, top, left + 100, top + 44, 0xF0202834);
-            mc.fontRenderer.drawStringWithShadow("来源", left + 8, top + 7, 0xFFFFFF);
-            mc.fontRenderer.drawStringWithShadow("用途", left + 8, top + 29, 0xFFFFFF);
+            Gui.drawRect(left, top, left + 100, top + MENU_HEIGHT, 0xF0202834);
+            for (int i = 0; i < 4; i++) {
+                mc.fontRenderer.drawStringWithShadow(I18n.format("easytouch.neiMenu." + (i + 1)),
+                    left + 8, top + i * ROW + 7, 0xFFFFFF);
+            }
         } finally { GL11.glPopMatrix(); GL11.glPopAttrib(); }
     }
 }
